@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Retro Pocket Arcade</title>
+<meta name="description" content="Classic pocket-phone style games in your browser: Snake, Rapid Roll and Space Impact. Free, offline, no tracking.">
+<meta name="theme-color" content="#14181a">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{--page:#14181a;--body:#2a3b44;--key:#3f5764;--keyhi:#58778a;--bezel:#0e1417;--ink:#e9f0f3;--mute:#93a8b3}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+body{min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:16px 12px 28px}
+h1{font:700 22px/1.2 Georgia,serif;margin:4px 0 2px}
+.sub{color:var(--mute);margin:0 0 14px;text-align:center;font-size:14px}
+.phone{width:100%;max-width:max(360px,min(720px,calc((100dvh - 340px)*1.75)));background:var(--body);border-radius:36px 36px 48px 48px;padding:22px 20px 24px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.bezel{background:var(--bezel);border-radius:12px;padding:12px}
+canvas{display:block;width:100%;aspect-ratio:336/192;image-rendering:pixelated;border-radius:4px;background:#a8bb7c}
+.pad{display:flex;justify-content:space-between;align-items:center;margin-top:22px;gap:12px}
+.dp{display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(3,58px);gap:4px}
+.dp [data-k=up]{grid-area:1/2}.dp [data-k=left]{grid-area:2/1}.dp [data-k=right]{grid-area:2/3}.dp [data-k=down]{grid-area:3/2}
+.ab{display:flex;flex-direction:column;gap:12px}
+button{background:var(--key);color:var(--ink);border:0;border-radius:14px;font:700 16px inherit;font-family:inherit;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer;box-shadow:0 3px 0 rgba(0,0,0,.35)}
+button:active,button.on{background:var(--keyhi);transform:translateY(2px);box-shadow:none}
+.ab button{width:84px;height:54px;border-radius:27px}
+button:focus-visible{outline:3px solid #8fd0e8;outline-offset:2px}
+.foot{display:flex;justify-content:space-between;align-items:center;margin-top:16px;color:var(--mute);font-size:13px;gap:10px}
+.fb{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+body.so .pad{display:none}
+body.fs{padding:0;min-height:100dvh}
+body.fs h1,body.fs .sub{display:none}
+body.fs .phone{max-width:none;width:100vw;height:100dvh;border-radius:0;padding:10px;display:flex;flex-direction:column}
+body.fs .bezel{flex:1;min-height:0;padding:8px}
+body.fs canvas{width:100%;height:100%;aspect-ratio:auto;object-fit:contain}
+body.fs .pad{margin-top:10px}
+body.fs .foot{margin-top:8px}
+body.fs .dp{grid-template-columns:repeat(3,50px);grid-template-rows:repeat(3,50px)}
+@media (orientation:landscape) and (max-height:600px){
+ body.fs .phone{flex-direction:row;align-items:stretch;gap:10px}
+ body.fs .pad{flex-direction:column;margin:0;justify-content:center;gap:14px}
+ body.fs .foot{display:none}
+ body.fs .dp{grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px)}
+ body.fs .ab{flex-direction:row}
+ body.fs .ab button{width:60px;height:44px}
+}
+.foot button{background:transparent;color:var(--mute);border:1px solid var(--key);box-shadow:none;font-size:13px;padding:5px 12px;border-radius:14px}
+</style>
+</head>
+<body>
+<h1>Retro Pocket Arcade</h1>
+<p class="sub">Classic pocket-phone games. Free, offline, no tracking.</p>
+<div class="phone">
+ <div class="bezel"><canvas id="s" width="336" height="192" aria-label="Game screen"></canvas></div>
+ <div class="pad">
+  <div class="dp"><button data-k="up" aria-label="Up">▲</button><button data-k="left" aria-label="Left">◀</button><button data-k="right" aria-label="Right">▶</button><button data-k="down" aria-label="Down">▼</button></div>
+  <div class="ab"><button data-k="ok" aria-label="OK and fire">OK</button><button data-k="back" aria-label="Back to menu">C</button></div>
+ </div>
+ <div class="foot"><span>Arrows/WASD · Space = OK · Esc = back · F = fullscreen</span><div class="fb"><button id="fsb">Fullscreen</button><button id="hp">Hide buttons</button><button id="snd">Sound on</button></div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const cv=$("s"),cx=cv.getContext("2d"),W=336,H=192,BG="#a8bb7c",INK="#1d2912";
+let ac,mute=false;
+function beep(f,d=.06){if(mute)return;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.type="square";o.frequency.value=f;g.gain.value=.04;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+let hs={snake:0,roll:0,impact:0};try{Object.assign(hs,JSON.parse(localStorage.getItem("rpa-hs")||"{}"))}catch(e){}
+function save(k,s){if(s>hs[k]){hs[k]=s;try{localStorage.setItem("rpa-hs",JSON.stringify(hs))}catch(e){}return true}return false}
+function tx(s,x,y,sz=14,al="left",c=INK){cx.font=`bold ${sz}px "Courier New",monospace`;cx.textAlign=al;cx.textBaseline="top";cx.fillStyle=c;cx.fillText(s,x,y)}
+function R(x,y,w,h){cx.fillStyle=INK;cx.fillRect(Math.round(x),Math.round(y),w,h)}
+const ov=(a,b,c,d,e,f,g,h)=>a<e+g&&a+c>e&&b<f+h&&b+d>f;
+function endBox(sc,nw){cx.fillStyle=BG;cx.fillRect(48,50,240,92);cx.strokeStyle=INK;cx.lineWidth=2;cx.strokeRect(48,50,240,92);tx("GAME OVER",W/2,58,18,"center");tx("Score "+sc+(nw?"  NEW BEST!":""),W/2,88,13,"center");tx("OK: retry   C: menu",W/2,116,11,"center")}
+let scene,held={};
+function go(s){scene=s;held={}}
+
+const games=[["Snake","snake",()=>snake()],["Rapid Roll","roll",()=>roll()],["Space Impact","impact",()=>impact()]];
+function menu(){let i=0;return{
+ press(k){if(k==="up"){i=(i+2)%games.length;beep(440,.03)}if(k==="down"){i=(i+1)%games.length;beep(440,.03)}if(k==="ok"){beep(880);go(games[i][2]())}},
+ update(){},
+ draw(){tx("RETRO ARCADE",W/2,8,16,"center");games.forEach((g,j)=>{const y=40+j*40,sel=j===i,c=sel?BG:INK;if(sel)R(30,y-3,276,36);tx(g[0],W/2,y,16,"center",c);tx("Best "+hs[g[1]],W/2,y+19,10,"center",c)});tx("Up/Down choose   OK start",W/2,172,11,"center")}}}
+
+function snake(){const C=12,cols=28,rows=15,oy=C,D={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};let sn,dir,q,food,t,iv,sc,dead,nw;
+ function fd(){let p;do{p=[Math.floor(Math.random()*cols),Math.floor(Math.random()*rows)]}while(sn.some(s=>s[0]===p[0]&&s[1]===p[1]));food=p}
+ function init(){sn=[[8,7],[7,7],[6,7]];dir=[1,0];q=[];sc=0;iv=140;dead=false;nw=false;t=0;fd()}
+ init();
+ return{press(k){if(k==="back"){go(menu());return}if(dead){if(k==="ok")init();return}
+  if(D[k]){const l=q.length?q[q.length-1]:dir;if((D[k][0]!==-l[0]||D[k][1]!==-l[1])&&q.length<3)q.push(D[k])}},
+ update(dt){if(dead)return;t+=dt*1000;while(t>=iv){t-=iv;if(q.length)dir=q.shift();const h=[sn[0][0]+dir[0],sn[0][1]+dir[1]];
+  if(h[0]<0||h[1]<0||h[0]>=cols||h[1]>=rows||sn.some(s=>s[0]===h[0]&&s[1]===h[1])){dead=true;nw=save("snake",sc);beep(120,.4);return}
+  sn.unshift(h);if(h[0]===food[0]&&h[1]===food[1]){sc++;iv=Math.max(65,iv-4);beep(900);fd()}else sn.pop()}},
+ draw(){tx("SCORE "+sc,4,0,12);tx("BEST "+hs.snake,W-4,0,12,"right");cx.strokeStyle=INK;cx.lineWidth=2;cx.strokeRect(1,oy-1,W-2,rows*C+1);
+  sn.forEach((s,i)=>R(s[0]*C+1,oy+s[1]*C+1,C-2,C-2));R(food[0]*C+4,oy+food[1]*C+4,C-8,C-8);if(dead)endBox(sc,nw)}}}
+
+function roll(){let b,pl,sp,sc,lives,dead,nw,inv;
+ function addP(y){pl.push({x:8+Math.random()*(W-72),y,w:56,s:sc>8&&Math.random()<.22})}
+ function init(){sc=0;lives=3;dead=false;nw=false;inv=0;pl=[{x:140,y:130,w:56,s:false}];b={x:168,y:124,vy:0,on:pl[0]};let y=130;while(y<H+40){y+=46;addP(y)}}
+ function hurt(){lives--;beep(130,.3);if(lives<=0){dead=true;nw=save("roll",Math.floor(sc));return}inv=1.5;const p={x:Math.min(W-56,Math.max(0,b.x-28)),y:100,w:56,s:false};pl.push(p);b.x=p.x+28;b.y=94;b.vy=0;b.on=null}
+ init();
+ return{press(k){if(k==="back")go(menu());else if(dead&&k==="ok")init()},
+ update(dt){if(dead)return;inv=Math.max(0,inv-dt);sp=Math.min(90,36+sc*.6);sc+=dt*2.5;
+  pl.forEach(p=>p.y-=sp*dt);pl=pl.filter(p=>p.y>-10);let low=pl.length?Math.max(...pl.map(p=>p.y)):H-46;while(low<H+10){low+=46;addP(low)}
+  if(held.left)b.x-=130*dt;if(held.right)b.x+=130*dt;b.x=Math.max(6,Math.min(W-6,b.x));
+  if(b.on){const p=b.on;if(!pl.includes(p)||b.x<p.x-4||b.x>p.x+p.w+4)b.on=null;else{b.y=p.y-6;b.vy=0}}
+  if(!b.on){b.vy+=520*dt;const pv=b.y;b.y+=b.vy*dt;for(const p of pl){if(b.vy>=0&&b.y+6>=p.y&&pv+6<=p.y+10&&b.x>p.x-4&&b.x<p.x+p.w+4){b.on=p;b.y=p.y-6;b.vy=0;beep(300,.03);if(p.s&&!inv)hurt();return}}}
+  if(b.y-6<10&&!inv){hurt();return}if(b.y>H+10)hurt()},
+ draw(){cx.fillStyle=INK;for(let x=0;x<W;x+=12){cx.beginPath();cx.moveTo(x,0);cx.lineTo(x+6,10);cx.lineTo(x+12,0);cx.fill()}
+  pl.forEach(p=>{R(p.x,p.y,p.w,6);if(p.s)for(let i=0;i<p.w;i+=8){cx.beginPath();cx.moveTo(p.x+i,p.y);cx.lineTo(p.x+i+4,p.y-6);cx.lineTo(p.x+i+8,p.y);cx.fill()}});
+  if(!inv||Math.floor(inv*10)%2){cx.fillStyle=INK;cx.beginPath();cx.arc(b.x,b.y,6,0,7);cx.fill()}
+  tx("SCORE "+Math.floor(sc),4,12,11);tx("LIVES "+lives,W-4,12,11,"right");if(dead)endBox(Math.floor(sc),nw)}}}
+
+function impact(){let sh,bl,en,eb,boss,sc,lives,dead,nw,inv,cd,st,nb;
+ function init(){sh={x:20,y:90};bl=[];en=[];eb=[];boss=null;sc=0;lives=3;dead=false;nw=false;inv=0;cd=0;st=1;nb=100}
+ init();
+ return{press(k){if(k==="back")go(menu());else if(dead&&k==="ok")init()},
+ update(dt){if(dead)return;inv=Math.max(0,inv-dt);cd-=dt;const v=140*dt;
+  if(held.up)sh.y-=v;if(held.down)sh.y+=v;if(held.left)sh.x-=v;if(held.right)sh.x+=v;sh.x=Math.max(4,Math.min(W/2,sh.x));sh.y=Math.max(14,Math.min(H-10,sh.y));
+  if(held.ok&&cd<=0){bl.push({x:sh.x+14,y:sh.y+3});cd=.22;beep(700,.02)}
+  bl.forEach(b=>b.x+=300*dt);bl=bl.filter(b=>b.x<W);
+  if(!boss&&sc>=nb){boss={x:W,y:80,hp:15,vy:50,t:1};en=[]}
+  if(!boss){st-=dt;if(st<=0){st=Math.max(.5,1.1-sc/400);const y=20+Math.random()*(H-50);en.push({x:W+8,y,y0:y,t:0})}}
+  en.forEach(e=>{e.t+=dt;e.x-=70*dt;e.y=e.y0+Math.sin(e.t*3)*18});en=en.filter(e=>e.x>-12);
+  if(boss){if(boss.x>W-60)boss.x-=40*dt;boss.y+=boss.vy*dt;if(boss.y<16||boss.y>H-40)boss.vy*=-1;boss.t-=dt;if(boss.t<=0){boss.t=1.1;eb.push({x:boss.x,y:boss.y+14})}}
+  eb.forEach(b=>b.x-=150*dt);eb=eb.filter(b=>b.x>-4);
+  bl=bl.filter(b=>{const i=en.findIndex(e=>ov(b.x,b.y,6,2,e.x,e.y,10,10));if(i>=0){en.splice(i,1);sc+=10;beep(500,.05);return false}
+   if(boss&&ov(b.x,b.y,6,2,boss.x,boss.y,28,32)){boss.hp--;beep(400,.03);if(boss.hp<=0){sc+=100;boss=null;nb=sc+120;beep(1000,.3)}return false}return true});
+  if(inv<=0){let hit=false;const i=en.findIndex(e=>ov(sh.x,sh.y,14,8,e.x,e.y,10,10));if(i>=0){en.splice(i,1);hit=true}
+   const j=eb.findIndex(b=>ov(sh.x,sh.y,14,8,b.x,b.y,4,4));if(j>=0){eb.splice(j,1);hit=true}
+   if(boss&&ov(sh.x,sh.y,14,8,boss.x,boss.y,28,32))hit=true;
+   if(hit){lives--;inv=1.5;beep(120,.3);if(lives<=0){dead=true;nw=save("impact",sc)}}}},
+ draw(){tx("SCORE "+sc,4,0,11);tx("LIVES "+lives,W-4,0,11,"right");
+  if(!inv||Math.floor(inv*10)%2){R(sh.x,sh.y+2,14,4);R(sh.x+4,sh.y,6,8);R(sh.x+12,sh.y+3,4,2)}
+  bl.forEach(b=>R(b.x,b.y,6,2));eb.forEach(b=>R(b.x,b.y,4,4));
+  en.forEach(e=>{R(e.x,e.y,10,10);cx.fillStyle=BG;cx.fillRect(e.x+3,e.y+3,4,4)});
+  if(boss){R(boss.x,boss.y,28,32);cx.fillStyle=BG;cx.fillRect(boss.x+8,boss.y+8,12,16);R(W/2-30,16,60*(boss.hp/15),4);cx.strokeStyle=INK;cx.lineWidth=1;cx.strokeRect(W/2-30,16,60,4)}
+  if(dead)endBox(sc,nw)}}}
+
+let last=0;function loop(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;scene.update(dt);cx.fillStyle=BG;cx.fillRect(0,0,W,H);scene.draw();requestAnimationFrame(loop)}
+const KM={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",w:"up",s:"down",a:"left",d:"right"," ":"ok",Enter:"ok",Escape:"back",Backspace:"back",c:"back"};
+const kk=e=>KM[e.key.length===1?e.key.toLowerCase():e.key];
+function down(k){if(!held[k]){held[k]=true;press(k)}}
+function press(k){if(scene.press)scene.press(k)}
+addEventListener("keydown",e=>{if(e.key==="f"||e.key==="F"){e.preventDefault();fsb.onclick();return}const k=kk(e);if(!k)return;e.preventDefault();down(k)});
+addEventListener("keyup",e=>{const k=kk(e);if(k)held[k]=false});
+document.querySelectorAll("[data-k]").forEach(b=>{const k=b.dataset.k,up=()=>{held[k]=false;b.classList.remove("on")};
+ b.addEventListener("pointerdown",e=>{e.preventDefault();b.classList.add("on");down(k)});
+ ["pointerup","pointerleave","pointercancel"].forEach(ev=>b.addEventListener(ev,up))});
+const de=document.documentElement,fsb=$("fsb");
+if(!de.requestFullscreen&&!de.webkitRequestFullscreen)fsb.style.display="none";
+const inFs=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
+fsb.onclick=()=>{try{if(inFs())(document.exitFullscreen||document.webkitExitFullscreen).call(document);else(de.requestFullscreen||de.webkitRequestFullscreen).call(de)}catch(e){}};
+const fsc=()=>{document.body.classList.toggle("fs",inFs());fsb.textContent=inFs()?"Exit fullscreen":"Fullscreen"};
+document.addEventListener("fullscreenchange",fsc);document.addEventListener("webkitfullscreenchange",fsc);
+$("hp").onclick=()=>{const on=document.body.classList.toggle("so");$("hp").textContent=on?"Show buttons":"Hide buttons"};
+$("snd").onclick=()=>{mute=!mute;$("snd").textContent=mute?"Sound off":"Sound on"};
+go(menu());requestAnimationFrame(loop);
+if("serviceWorker" in navigator&&location.protocol!=="file:")navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+{"name":"Retro Pocket Arcade","short_name":"PocketArcade","description":"Classic pocket-phone style games: Snake, Rapid Roll and Space Impact.","start_url":"./index.html","scope":"./","display":"standalone","orientation":"portrait","background_color":"#14181a","theme_color":"#14181a","icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}
